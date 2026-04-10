@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en" ng-app="ottApp" ng-controller="MainController">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>CineVerse – Stream Everything</title>
+  <link rel="stylesheet" href="style.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+
+  <!-- AngularJS CDN -->
+  <script src="https://ajax.googleapis.com/ajax/libs/angularjs/1.8.2/angular.min.js"></script>
+  <!-- React + Babel CDN (for in-browser JSX) -->
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body ng-cloak>
+
+  <!-- ══════════════════════════════════════════
+       REACT NAVBAR (mounted into #react-navbar)
+  ══════════════════════════════════════════ -->
+  <div id="react-navbar"></div>
+
+  <!-- ══════════════════════════════════════════
+       HERO BANNER (AngularJS data-bound)
+  ══════════════════════════════════════════ -->
+  <section class="hero" ng-style="{'background-image': 'url(' + featured.backdrop + ')'}">
+    <div class="hero__overlay"></div>
+    <div class="hero__content">
+      <div class="hero__badge">● STREAMING NOW</div>
+      <h1 class="hero__title">{{ featured.title }}</h1>
+      <p class="hero__desc">{{ featured.description }}</p>
+      <div class="hero__meta">
+        <span class="hero__rating">⭐ {{ featured.rating }}</span>
+        <span class="hero__year">{{ featured.year }}</span>
+        <span class="hero__genre" ng-repeat="g in featured.genres">{{ g }}</span>
+      </div>
+      <div class="hero__actions">
+        <button class="btn btn--primary" ng-click="playMovie(featured)">▶ Play Now</button>
+        <button class="btn btn--secondary" ng-click="addToMyList(featured)">
+          {{ isInMyList(featured) ? '✓ In My List' : '+ My List' }}
+        </button>
+        <button class="btn btn--ghost" ng-click="showInfo(featured)">ℹ More Info</button>
+      </div>
+    </div>
+    <div class="hero__scroll-hint">SCROLL ↓</div>
+  </section>
+
+  <!-- ══════════════════════════════════════════
+       SEARCH & FILTER BAR (AngularJS)
+  ══════════════════════════════════════════ -->
+  <section class="filter-bar">
+    <div class="filter-bar__inner">
+      <div class="search-box">
+        <span class="search-icon">🔍</span>
+        <input type="text" ng-model="searchQuery" placeholder="Search movies, shows..." class="search-input"/>
+        <button class="search-clear" ng-show="searchQuery" ng-click="searchQuery=''">✕</button>
+      </div>
+      <div class="category-pills">
+        <button class="pill" ng-class="{'pill--active': activeCategory === cat}"
+                ng-repeat="cat in categories"
+                ng-click="setCategory(cat)">{{ cat }}</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════
+       SEARCH RESULTS (AngularJS, shown only when searching)
+  ══════════════════════════════════════════ -->
+  <section class="movie-row" ng-show="searchQuery.length > 0">
+    <h2 class="row-title">Search Results <span class="row-count">({{ filteredMovies().length }})</span></h2>
+    <div class="cards-grid" ng-show="filteredMovies().length > 0">
+      <div class="card" ng-repeat="movie in filteredMovies()" ng-click="showInfo(movie)">
+        <img class="card__img" ng-src="{{ movie.poster }}" alt="{{ movie.title }}" loading="lazy"/>
+        <div class="card__overlay">
+          <div class="card__top">
+            <span class="card__badge" ng-show="movie.isNew">NEW</span>
+          </div>
+          <div class="card__bottom">
+            <p class="card__title">{{ movie.title }}</p>
+            <div class="card__meta">
+              <span class="card__rating">⭐ {{ movie.rating }}</span>
+              <span class="card__year">{{ movie.year }}</span>
+            </div>
+            <div class="card__actions">
+              <button class="icon-btn" ng-click="$event.stopPropagation(); playMovie(movie)" title="Play">▶</button>
+              <button class="icon-btn" ng-click="$event.stopPropagation(); addToMyList(movie)" title="My List">
+                {{ isInMyList(movie) ? '✓' : '+' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="no-results" ng-show="filteredMovies().length === 0">No results found for "{{ searchQuery }}"</p>
+  </section>
+
+  <!-- ══════════════════════════════════════════
+       MOVIE ROWS (AngularJS, hidden when searching)
+  ══════════════════════════════════════════ -->
+  <main class="content" ng-hide="searchQuery.length > 0">
+
+    <!-- Row: My List -->
+    <section class="movie-row" ng-show="myList.length > 0">
+      <h2 class="row-title">My List <span class="row-count">({{ myList.length }})</span></h2>
+      <div class="cards-scroll">
+        <div class="card" ng-repeat="movie in myList" ng-click="showInfo(movie)">
+          <img class="card__img" ng-src="{{ movie.poster }}" alt="{{ movie.title }}" loading="lazy"/>
+          <div class="card__overlay">
+            <div class="card__bottom">
+              <p class="card__title">{{ movie.title }}</p>
+              <div class="card__meta">
+                <span class="card__rating">⭐ {{ movie.rating }}</span>
+              </div>
+              <div class="card__actions">
+                <button class="icon-btn" ng-click="$event.stopPropagation(); playMovie(movie)">▶</button>
+                <button class="icon-btn remove-btn" ng-click="$event.stopPropagation(); addToMyList(movie)" title="Remove">✕</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Dynamic rows from AngularJS data -->
+    <section class="movie-row" ng-repeat="row in movieRows">
+      <h2 class="row-title">{{ row.title }}</h2>
+      <div class="cards-scroll">
+        <div class="card" ng-repeat="movie in row.movies | filter: categoryFilter()" ng-click="showInfo(movie)">
+          <img class="card__img" ng-src="{{ movie.poster }}" alt="{{ movie.title }}" loading="lazy"/>
+          <div class="card__overlay">
+            <div class="card__top">
+              <span class="card__badge" ng-show="movie.isNew">NEW</span>
+              <span class="card__badge card__badge--top" ng-show="$index < 3">TOP {{ $index + 1 }}</span>
+            </div>
+            <div class="card__bottom">
+              <p class="card__title">{{ movie.title }}</p>
+              <div class="card__meta">
+                <span class="card__rating">⭐ {{ movie.rating }}</span>
+                <span class="card__year">{{ movie.year }}</span>
+              </div>
+              <div class="card__genres">
+                <span ng-repeat="g in movie.genres | limitTo:2" class="genre-tag">{{ g }}</span>
+              </div>
+              <div class="card__actions">
+                <button class="icon-btn" ng-click="$event.stopPropagation(); playMovie(movie)" title="Play">▶</button>
+                <button class="icon-btn" ng-click="$event.stopPropagation(); addToMyList(movie)" title="My List">
+                  {{ isInMyList(movie) ? '✓' : '+' }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ══════════════════════════════════════════
+       REACT MOVIE CARDS SECTION (Featured Picks)
+  ══════════════════════════════════════════ -->
+  <section class="react-section">
+    <h2 class="row-title row-title--react">⚛ Featured Picks <span class="tech-badge">Powered by React</span></h2>
+    <div id="react-movie-cards"></div>
+  </section>
+
+  <!-- ══════════════════════════════════════════
+       VIDEO MODAL
+  ══════════════════════════════════════════ -->
+  <div class="modal-backdrop" ng-show="videoModalOpen" ng-click="closeModal()">
+    <div class="modal video-modal" ng-click="$event.stopPropagation()">
+      <button class="modal-close" ng-click="closeModal()">✕</button>
+      <div class="video-player">
+        <div class="video-placeholder">
+          <div class="play-animation">▶</div>
+          <p class="now-playing">NOW PLAYING</p>
+          <h3 class="playing-title">{{ currentMovie.title }}</h3>
+          <div class="video-bar">
+            <div class="video-progress"></div>
+          </div>
+          <p class="video-note">Demo player – real video would stream here</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════
+       INFO MODAL (AngularJS)
+  ══════════════════════════════════════════ -->
+  <div class="modal-backdrop" ng-show="infoModalOpen" ng-click="closeModal()">
+    <div class="modal info-modal" ng-click="$event.stopPropagation()">
+      <button class="modal-close" ng-click="closeModal()">✕</button>
+      <div class="info-modal__banner" ng-style="{'background-image':'url('+currentMovie.backdrop+')'}">
+        <div class="info-modal__gradient"></div>
+        <div class="info-modal__play" ng-click="playMovie(currentMovie)">▶ Play</div>
+      </div>
+      <div class="info-modal__body">
+        <h2 class="info-modal__title">{{ currentMovie.title }}</h2>
+        <div class="info-modal__meta">
+          <span class="info-badge info-badge--green">{{ currentMovie.rating }}★</span>
+          <span class="info-badge">{{ currentMovie.year }}</span>
+          <span class="info-badge" ng-repeat="g in currentMovie.genres">{{ g }}</span>
+        </div>
+        <p class="info-modal__desc">{{ currentMovie.description }}</p>
+        <button class="btn btn--primary" ng-click="addToMyList(currentMovie)">
+          {{ isInMyList(currentMovie) ? '✓ Remove from My List' : '+ Add to My List' }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div class="toast" ng-class="{'toast--visible': toastVisible}">{{ toastMessage }}</div>
+
+  <!-- FOOTER -->
+  <footer class="footer">
+    <div class="footer__logo">CINEVERSE</div>
+    <p class="footer__tagline">Stream Everything. Miss Nothing.</p>
+    <p class="footer__tech">Built with AngularJS · React · Node.js · Java</p>
+    <p class="footer__copy">© 2024 CineVerse — College Project Demo</p>
+  </footer>
+
+  <!-- AngularJS App Logic -->
+  <script src="app.js"></script>
+  <!-- React Components -->
+  <script type="text/babel" src="reactComponent.js"></script>
+
+</body>
+</html>
